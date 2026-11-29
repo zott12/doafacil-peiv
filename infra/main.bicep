@@ -229,7 +229,9 @@ resource apis 'Microsoft.Web/sites@2023-12-01' = [for (a, i) in ambientes: {
     clientAffinityEnabled: false
     siteConfig: {
       linuxFxVersion: 'NODE|20-lts'
-      appCommandLine: 'npm run start:azure' // aplica as migrations do Prisma e sobe a API
+      // padrao: aplica as migrations do Prisma e sobe a API; gratuito: só sobe a API
+      // (no F1 a CPU é limitada e o app "acorda" várias vezes; as migrations são aplicadas pelo Cloud Shell/CD)
+      appCommandLine: gratuito ? 'node src/server.js' : 'npm run start:azure'
       alwaysOn: !gratuito // o plano F1 não permite Always On (a API "dorme" após ~20 min sem uso)
       http20Enabled: true
       minTlsVersion: '1.2'
@@ -243,6 +245,7 @@ resource apis 'Microsoft.Web/sites@2023-12-01' = [for (a, i) in ambientes: {
         { name: 'PORT', value: '8080' }
         { name: 'WEBSITES_PORT', value: '8080' }
         { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'false' } // o zip já vem com node_modules do CI
+        { name: 'WEBSITE_RUN_FROM_PACKAGE', value: '1' } // roda direto do zip (sem extrair milhares de arquivos)
         { name: 'DATABASE_URL', value: '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=DATABASE-URL-${toUpper(a.nome)})' }
         { name: 'JWT_SECRET', value: '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=JWT-SECRET)' }
         { name: 'JWT_EXPIRES_IN', value: '8h' }
