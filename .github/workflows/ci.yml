@@ -43,13 +43,13 @@ jobs:
       - run: npm run lint
       - run: npm test -- --coverage
       - name: Empacotar API (artefato para o CD)
-        if: github.event_name == 'push' || github.event_name == 'workflow_call'
+        if: github.event_name != 'pull_request'
         run: |
           npm prune --omit=dev
           npx prisma generate
           zip -qr ../../doafacil-api.zip . -x "tests/*" "coverage/*" ".env*"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' || github.event_name == 'workflow_call'
+        if: github.event_name != 'pull_request'
         with:
           name: doafacil-api
           path: doafacil-api.zip
