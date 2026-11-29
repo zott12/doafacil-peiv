@@ -71,7 +71,9 @@ docker-compose.yml    PostgreSQL para desenvolvimento
 
 ## Como executar localmente
 
-Pré-requisitos: Node.js 20+ e Docker (ou um PostgreSQL 16 local).
+**Windows, jeito mais rápido:** com Node.js 20+ instalado, dê dois cliques em [`iniciar-local.bat`](iniciar-local.bat). Ele instala as dependências, sobe um PostgreSQL 16 embutido (não precisa de Docker), aplica as migrations, carrega os dados de exemplo, inicia a API e o site e abre o navegador.
+
+**Manual (qualquer sistema).** Pré-requisitos: Node.js 20+ e Docker — ou, sem Docker, rode `npm run banco` em `app/backend` numa janela separada (PostgreSQL embutido).
 
 ```bash
 # 1) banco
