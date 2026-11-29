@@ -33,7 +33,7 @@ jobs:
       name: staging
       url: ${{ vars.API_STAGING_URL }}/api/docs
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: doafacil-api
       - uses: azure/login@v2
@@ -63,10 +63,10 @@ jobs:
       url: ${{ steps.swa.outputs.static_web_app_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: doafacil-api
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: doafacil-web
           path: web-dist
