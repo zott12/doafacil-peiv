@@ -1,0 +1,81 @@
+# Integração contínua: roda a cada Pull Request e a cada push em develop/main.
+name: CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [develop]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API (lint + testes)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: doafacil_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/doafacil_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npm run lint
+      - run: npm test -- --coverage
+      - name: Empacotar API (artefato para o CD)
+        if: github.event_name == 'push' || github.event_name == 'workflow_call'
+        run: |
+          npm prune --omit=dev
+          npx prisma generate
+          zip -qr ../../doafacil-api.zip . -x "tests/*" "coverage/*" ".env*"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' || github.event_name == 'workflow_call'
+        with:
+          name: doafacil-api
+          path: doafacil-api.zip
+          retention-days: 14
+
+  web:
+    name: Web/PWA (lint + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_API_URL: ${{ vars.API_PROD_URL && format('{0}/api/v1', vars.API_PROD_URL) || '/api/v1' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doafacil-web
+          path: app/frontend/dist
+          retention-days: 14

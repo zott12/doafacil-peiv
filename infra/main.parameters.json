@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "projeto": { "value": "doafacil" },
+    "postgresAdminUser": { "value": "doafaciladmin" },
+    "emailAlertas": { "value": "gabrielzocolotto32@gmail.com" },
+    "origensExtras": { "value": [] }
+  }
+}

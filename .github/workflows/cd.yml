@@ -1,0 +1,98 @@
+# Entrega contínua: push em main -> staging -> smoke test -> aprovação manual -> produção.
+# Login na Azure por OIDC (federated credentials), sem senha guardada no GitHub.
+#
+# Secrets do repositório: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, SWA_TOKEN
+# Variables do repositório: API_STAGING_NAME, API_PROD_NAME, API_STAGING_URL, API_PROD_URL
+# Environment "production" com "Required reviewers" = aprovação manual.
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  staging:
+    name: Deploy staging
+    needs: ci
+    # só roda depois que a infraestrutura foi criada e as variables configuradas no GitHub
+    if: vars.API_STAGING_NAME != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.API_STAGING_URL }}/api/docs
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: doafacil-api
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Publicar API no App Service (staging)
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.API_STAGING_NAME }}
+          package: doafacil-api.zip
+      - name: Smoke test (health-check)
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "${{ vars.API_STAGING_URL }}/api/health"; then exit 0; fi
+            echo "aguardando a API subir ($i)..."; sleep 15
+          done
+          exit 1
+
+  producao:
+    name: Deploy produção
+    needs: staging
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.swa.outputs.static_web_app_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: doafacil-api
+      - uses: actions/download-artifact@v4
+        with:
+          name: doafacil-web
+          path: web-dist
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Publicar API no App Service (produção)
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.API_PROD_NAME }}
+          package: doafacil-api.zip
+      - name: Health-check da produção
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "${{ vars.API_PROD_URL }}/api/health"; then exit 0; fi
+            sleep 15
+          done
+          exit 1
+      - name: Publicar PWA no Static Web Apps
+        id: swa
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.SWA_TOKEN }}
+          action: upload
+          app_location: web-dist
+          skip_app_build: true
+          skip_api_build: true
