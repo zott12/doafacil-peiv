@@ -16,6 +16,9 @@ param projeto string = 'doafacil'
 @description('Região principal (dados no Brasil — LGPD)')
 param local string = resourceGroup().location
 
+@description('Região do PostgreSQL (dados). Pode ser diferente da região da API quando a assinatura não tem cota nas duas no mesmo lugar')
+param localBanco string = local
+
 @description('Static Web Apps não existe em brazilsouth; o conteúdo é servido por CDN global de qualquer forma')
 param localStaticWebApp string = 'eastus2'
 
@@ -84,7 +87,7 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 // ---------------------------------------------------------------------------
 resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview' = {
   name: 'psql-${projeto}-${sufixo}'
-  location: local
+  location: localBanco
   tags: tags
   sku: { name: 'Standard_B1ms', tier: 'Burstable' }
   properties: {
