@@ -1,0 +1,125 @@
+// Modelo de dados do DoaFácil (pacote "models" do diagrama de pacotes)
+// Banco: Azure Database for PostgreSQL – Flexible Server (PostgreSQL 16)
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Perfil {
+  DOADOR
+  INSTITUICAO
+  ADMIN
+}
+
+enum StatusCampanha {
+  RASCUNHO
+  ATIVA
+  ENCERRADA
+}
+
+enum StatusDoacao {
+  PENDENTE  // doador registrou a intenção
+  AGENDADA  // instituição confirmou data/hora
+  RECEBIDA  // itens entregues e conferidos
+  CANCELADA
+}
+
+enum TipoEntrega {
+  ENTREGA // doador leva até a instituição
+  COLETA  // instituição busca no endereço do doador
+}
+
+model Usuario {
+  id          Int          @id @default(autoincrement())
+  nome        String
+  email       String       @unique
+  senhaHash   String
+  telefone    String?
+  perfil      Perfil       @default(DOADOR)
+  criadoEm    DateTime     @default(now())
+  instituicao Instituicao?
+  doacoes     Doacao[]
+}
+
+model Instituicao {
+  id        Int        @id @default(autoincrement())
+  nome      String
+  cnpj      String?    @unique
+  descricao String
+  endereco  String
+  cidade    String
+  uf        String     @db.Char(2)
+  telefone  String?
+  usuarioId Int        @unique
+  usuario   Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  campanhas Campanha[]
+  criadoEm  DateTime   @default(now())
+}
+
+model Campanha {
+  id            Int            @id @default(autoincrement())
+  titulo        String
+  descricao     String
+  imagemUrl     String?
+  dataInicio    DateTime       @default(now())
+  dataFim       DateTime?
+  status        StatusCampanha @default(ATIVA)
+  instituicaoId Int
+  instituicao   Instituicao    @relation(fields: [instituicaoId], references: [id], onDelete: Cascade)
+  itens         ItemCampanha[]
+  doacoes       Doacao[]
+  criadoEm      DateTime       @default(now())
+  atualizadoEm  DateTime       @updatedAt
+
+  @@index([status])
+}
+
+model ItemCampanha {
+  id         Int         @id @default(autoincrement())
+  nome       String
+  unidade    String      @default("un")
+  meta       Int
+  campanhaId Int
+  campanha   Campanha    @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
+  doados     ItemDoacao[]
+}
+
+model Doacao {
+  id           Int          @id @default(autoincrement())
+  status       StatusDoacao @default(PENDENTE)
+  observacao   String?
+  campanhaId   Int
+  campanha     Campanha     @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
+  doadorId     Int
+  doador       Usuario      @relation(fields: [doadorId], references: [id], onDelete: Cascade)
+  itens        ItemDoacao[]
+  agendamento  Agendamento?
+  criadoEm     DateTime     @default(now())
+  atualizadoEm DateTime     @updatedAt
+
+  @@index([campanhaId, status])
+}
+
+model ItemDoacao {
+  id             Int          @id @default(autoincrement())
+  quantidade     Int
+  doacaoId       Int
+  doacao         Doacao       @relation(fields: [doacaoId], references: [id], onDelete: Cascade)
+  itemCampanhaId Int
+  itemCampanha   ItemCampanha @relation(fields: [itemCampanhaId], references: [id], onDelete: Cascade)
+}
+
+model Agendamento {
+  id       Int         @id @default(autoincrement())
+  tipo     TipoEntrega
+  dataHora DateTime
+  endereco String?
+  doacaoId Int         @unique
+  doacao   Doacao      @relation(fields: [doacaoId], references: [id], onDelete: Cascade)
+}
