@@ -48,7 +48,7 @@ jobs:
           npm prune --omit=dev
           npx prisma generate
           zip -qr ../../doafacil-api.zip . -x "tests/*" "coverage/*" ".env*"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'push' || github.event_name == 'workflow_call'
         with:
           name: doafacil-api
@@ -74,7 +74,7 @@ jobs:
       - run: npm run build
         env:
           VITE_API_URL: ${{ vars.API_PROD_URL && format('{0}/api/v1', vars.API_PROD_URL) || '/api/v1' }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: doafacil-web
           path: app/frontend/dist
