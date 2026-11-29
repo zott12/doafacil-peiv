@@ -6,13 +6,35 @@ Toda a infraestrutura está descrita como código no arquivo [`infra/main.bicep`
 
 ---
 
+## 0. Ambiente no ar
+
+| O quê | Endereço |
+|---|---|
+| Site / PWA (produção) | https://lemon-ground-08ab9550f.5.azurestaticapps.net |
+| API de produção | https://doafacil-api-prod-nujchmnbdzwmw.azurewebsites.net (docs em `/api/docs`, saúde em `/api/health`) |
+| API de homologação | https://doafacil-api-staging-nujchmnbdzwmw.azurewebsites.net |
+
+O ambiente foi implantado com o **perfil gratuito** do template (`perfil=gratuito`), numa **conta gratuita da Azure**:
+
+| Decisão | Motivo |
+|---|---|
+| App Service **F1** (gratuito) em vez de B1 | Custo zero. Limitações aceitas: sem Always On (a API "dorme" após ~20 min sem uso e o primeiro acesso demora alguns segundos), 60 min de CPU por dia, sem health check gerenciado e sem alertas pagos |
+| API em **West US 3** | Assinaturas gratuitas novas recebem cota de App Service F1 só em algumas regiões; Brazil South, East US, East US 2, Central US, West US 2 e outras retornaram cota zero |
+| PostgreSQL em **Central US** | O SKU Burstable B1ms (gratuito por 12 meses) foi recusado em West US 3 e Brazil South para esta assinatura; Central US aceitou. O template tem o parâmetro `localBanco` para o banco ficar em região diferente da API |
+| `WEBSITE_RUN_FROM_PACKAGE=1` | A API roda direto do zip, sem extrair milhares de arquivos a cada deploy — a extração estourava a cota de CPU do F1 |
+| Inicialização `node src/server.js` (sem migrations) | No F1 o app "acorda" várias vezes por dia; as migrations são aplicadas uma vez, pelo Cloud Shell, a cada versão nova do esquema |
+
+O **perfil padrão** (`perfil=padrao`, descrito nas seções seguintes) é a configuração recomendada para uso real: B1 com Always On, health check, alertas e tudo em Brazil South (dados no Brasil, LGPD). Trocar de perfil é só reexecutar o Bicep com outro parâmetro.
+
+---
+
 ## 1. Visão geral
 
 | Item | Configuração |
 |---|---|
-| Provedor | Microsoft Azure — assinatura **Azure for Students** (US$ 100 de crédito, sem cartão) |
+| Provedor | Microsoft Azure — implantado numa **conta gratuita** (US$ 200 por 30 dias + 12 meses de serviços gratuitos); o projeto também roda numa assinatura Azure for Students |
 | Modelo | 100% **PaaS** (serviços gerenciados) — sem máquinas virtuais para manter |
-| Região principal | **Brazil South** (São Paulo) — dados armazenados no Brasil (LGPD) |
+| Região | Perfil padrão: **Brazil South** (dados no Brasil, LGPD). Ambiente no ar (perfil gratuito): API em **West US 3** e banco em **Central US**, por cota da conta gratuita (seção 0) |
 | Resource Group | `rg-doafacil` |
 | Infraestrutura como código | Bicep (`infra/main.bicep` + `infra/main.parameters.json`) |
 | Ambientes | **staging** (homologação) e **prod** (produção), com o mesmo artefato |
@@ -40,6 +62,8 @@ O diagrama UML de implantação completo está em [`doc/diagramas/implantacao.pn
 ---
 
 ## 2. Recursos provisionados
+
+> Os SKUs e regiões abaixo são do **perfil padrão**. No ambiente no ar (perfil gratuito) o plano é **F1**, a API está em **West US 3** e o banco em **Central US** — ver seção 0.
 
 Os nomes com `<sufixo>` recebem um código único gerado pelo Bicep (`uniqueString` do resource group), porque alguns serviços exigem nome único no mundo todo.
 
@@ -203,11 +227,14 @@ Os alertas viram issues no GitHub Projects, fechando o ciclo DevOps descrito no 
 
 | Tipo | Nome | Conteúdo |
 |---|---|---|
-| Secret | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | App registration com *federated credential* para `repo:zott12/doafacil-peiv:environment:staging` e `…:environment:production`, papel **Website Contributor** no resource group |
-| Secret | `SWA_TOKEN` | Token de implantação do Static Web App |
+| Secret | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | Identificadores (não são senhas) do app registration `gh-doafacil-peiv`, com *federated credentials* para os environments `staging` e `production` e papel **Contributor** apenas no resource group `rg-doafacil` |
 | Variable | `API_STAGING_NAME`, `API_PROD_NAME` | Nomes das web apps (saídas do Bicep) |
 | Variable | `API_STAGING_URL`, `API_PROD_URL` | URLs das APIs (saídas do Bicep) |
+| Variable | `SWA_NAME`, `RESOURCE_GROUP` | O CD usa a identidade OIDC para ler na hora o token de deploy do Static Web App — nenhum token fica guardado no GitHub |
+| Environment | `staging` | Sem proteção (deploy automático) |
 | Environment | `production` | *Required reviewers* = responsável pelo projeto (aprovação manual) |
+
+> **Subject do OIDC:** o GitHub passou a emitir o *subject* com os IDs do dono e do repositório (`repo:zott12@191755653/doafacil-peiv@1384327718:environment:production`). As federated credentials foram criadas nesse formato (e também no formato antigo, `repo:zott12/doafacil-peiv:environment:…`).
 
 **Rollback:** reexecutar o workflow CD a partir do commit/tag da versão anterior (o mesmo artefato é publicado de novo). Para o banco, restauração PITR do PostgreSQL.
 
@@ -215,38 +242,50 @@ Os alertas viram issues no GitHub Projects, fechando o ciclo DevOps descrito no 
 
 ## 6. Como provisionar do zero
 
-Pré-requisitos: Azure CLI (`az`) logada na assinatura Azure for Students.
+Foi feito assim, pelo **Azure Cloud Shell** (terminal no navegador, já logado; modo sem conta de armazenamento, sem custo):
 
 ```bash
-# 1) Resource group em São Paulo
+git clone https://github.com/zott12/doafacil-peiv && cd doafacil-peiv
+
+# 0) Assinatura nova: registrar os provedores de serviço
+for p in Microsoft.Web Microsoft.DBforPostgreSQL Microsoft.KeyVault Microsoft.Storage \
+         Microsoft.OperationalInsights Microsoft.Insights; do az provider register -n $p; done
+
+# 1) Senhas geradas no próprio shell (nunca aparecem na tela nem vão para o Git)
+PGPASS=Dfa$(openssl rand -hex 16); JWT=$(openssl rand -hex 32)
+
+# 2) Resource group + toda a infraestrutura
 az group create --name rg-doafacil --location brazilsouth
+az deployment group create -g rg-doafacil -n doafacil \
+  -f infra/main.bicep -p infra/main.parameters.json \
+  -p perfil=gratuito local=westus3 localBanco=centralus \
+     postgresAdminPassword="$PGPASS" jwtSecret="$JWT"
+#   perfil padrão (B1, tudo em São Paulo): -p perfil=padrao (local = região do resource group)
 
-# 2) Toda a infraestrutura (≈ 10 minutos)
-az deployment group create \
-  --resource-group rg-doafacil \
-  --template-file infra/main.bicep \
-  --parameters infra/main.parameters.json \
-  --parameters postgresAdminPassword='<senha-forte>' jwtSecret='<segredo-longo>'
+# 3) Tabelas e dados de exemplo nos dois bancos (o firewall libera serviços Azure, como o Cloud Shell)
+H=$(az deployment group show -g rg-doafacil -n doafacil --query properties.outputs.postgresHost.value -o tsv)
+cd app/backend && npm ci --omit=dev
+for db in doafacil_db doafacil_stg; do
+  DATABASE_URL="postgresql://doafaciladmin:$PGPASS@$H:5432/$db?sslmode=require" npx prisma migrate deploy
+  DATABASE_URL="postgresql://doafaciladmin:$PGPASS@$H:5432/$db?sslmode=require" node prisma/seed.js
+done
 
-# 3) Ver as saídas (URLs e nomes para configurar o GitHub)
-az deployment group show -g rg-doafacil -n main --query properties.outputs
-
-# 4) Token de deploy do Static Web App -> secret SWA_TOKEN
-az staticwebapp secrets list -n swa-doafacil --query properties.apiKey -o tsv
-
-# 5) Identidade do GitHub Actions (OIDC)
-az ad app create --display-name gh-doafacil-peiv
-az ad sp create --id <appId>
-az role assignment create --assignee <appId> --role "Website Contributor" \
+# 4) Identidade do GitHub Actions (OIDC, sem senha)
+APP=$(az ad app create --display-name gh-doafacil-peiv --query appId -o tsv)
+az ad sp create --id $APP
+for env in staging production; do
+  az ad app federated-credential create --id $APP --parameters "{\"name\":\"gh-$env\",
+    \"issuer\":\"https://token.actions.githubusercontent.com\",
+    \"subject\":\"repo:zott12@191755653/doafacil-peiv@1384327718:environment:$env\",
+    \"audiences\":[\"api://AzureADTokenExchange\"]}"
+done
+az role assignment create --assignee $APP --role Contributor \
   --scope $(az group show -n rg-doafacil --query id -o tsv)
-az ad app federated-credential create --id <appId> --parameters '{
-  "name": "gh-production", "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:zott12/doafacil-peiv:environment:production", "audiences": ["api://AzureADTokenExchange"] }'
-#   (repetir para environment:staging)
-
-# 6) Dados de exemplo na homologação (opcional, com o IP liberado no firewall)
-cd app/backend && DATABASE_URL='<url do doafacil_stg>' npm run seed
 ```
+
+5) No GitHub: criar os environments `staging` e `production` (com *Required reviewers*) e cadastrar os secrets e variables da seção 5.
+
+> **Cotas da conta gratuita:** se o deploy falhar com `SubscriptionIsOverQuotaForSku` (App Service) ou `SkuNotAvailable` (PostgreSQL), a região não tem cota para a assinatura — troque `local` ou `localBanco`. Para testar a cota de F1 por região: `az appservice plan create -g rg-doafacil -n teste -l <região> --sku F1 --is-linux` (e apagar em seguida).
 
 Depois disso, cada `git push` na `main` publica tudo automaticamente.
 
@@ -268,12 +307,27 @@ Para testar o service worker e a instalação localmente: `npm run build && npm 
 
 ## 8. Custos mensais estimados
 
+**Ambiente no ar (perfil gratuito, conta gratuita):**
+
+| Recurso | US$/mês |
+|---|---|
+| Static Web Apps Free | 0 |
+| App Service Plan F1 (staging + produção) | 0 |
+| PostgreSQL Flexible B1ms + 32 GB | 0 nos primeiros 12 meses (750 h/mês gratuitas) |
+| Blob Storage (até 5 GB), Log Analytics/App Insights (até 5 GB/mês) | 0 |
+| Key Vault (algumas centenas de leituras por mês) | centavos |
+| **Total** | **≈ 0** |
+
+> A conta gratuita dá US$ 200 de crédito por 30 dias; depois disso a Azure pede o upgrade para "pagamento conforme o uso" para manter os serviços gratuitos de 12 meses. Para desligar tudo depois da avaliação: `az group delete -n rg-doafacil`.
+
+**Perfil padrão (uso real):**
+
 | Recurso | US$/mês (aprox.) |
 |---|---|
 | Static Web Apps Free | 0 |
 | App Service Plan B1 Linux (staging + produção no mesmo plano) | ~13 |
 | PostgreSQL Flexible B1ms + 32 GB | ~15 (pode entrar na oferta gratuita de 12 meses, se elegível) |
 | Key Vault, Blob Storage, Log Analytics (≤ 1 GB/dia), App Insights, e-mail | < 3 |
-| **Total** | **~31 — coberto pelo crédito do Azure for Students** |
+| **Total** | **~31** |
 
 Para economizar fora do período de avaliação: `az webapp stop` na staging e `az postgres flexible-server stop` (o servidor pode ficar parado por até 7 dias).

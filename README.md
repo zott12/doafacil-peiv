@@ -19,6 +19,8 @@ Repositório da disciplina **Prática Extensionista IV** — Unoesc, campus São
 | **1** | Diagramas de pacotes, implantação e DevOps; escolha da nuvem | [doc/diagramas](doc/diagramas) · [PDF](doc/entregas/Entrega1_PEIV_DoaFacil.pdf) |
 | **2** | Aplicação **responsiva**, versão mobile **PWA**, **API REST** e descrição da **infraestrutura** | [app/frontend](app/frontend) · [app/backend](app/backend) · [infra](infra) · [doc/infraestrutura.md](doc/infraestrutura.md) · [PDF](doc/entregas/Entrega2_PEIV_DoaFacil.pdf) |
 
+**No ar (Microsoft Azure):** site/PWA https://lemon-ground-08ab9550f.5.azurestaticapps.net · API https://doafacil-api-prod-nujchmnbdzwmw.azurewebsites.net/api/docs
+
 ![DoaFácil no celular: início, campanha, doação e modo offline](doc/prints/mobile-resumo.jpg)
 
 ## Funcionalidades
