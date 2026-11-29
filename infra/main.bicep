@@ -86,7 +86,7 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 // Banco: Azure Database for PostgreSQL – Flexible Server (B1ms)
 // ---------------------------------------------------------------------------
 resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview' = {
-  name: 'psql-${projeto}-${sufixo}'
+  name: 'psql-${projeto}-${sufixo}-${localBanco}'
   location: localBanco
   tags: tags
   sku: { name: 'Standard_B1ms', tier: 'Burstable' }
