@@ -36,6 +36,12 @@ param emailAlertas string
 @description('Origens liberadas no CORS da API além do Static Web App')
 param origensExtras array = []
 
+@description('gratuito = planos sem custo da conta gratuita (App Service F1, sem alertas pagos); padrao = B1 com Always On, health check e alertas')
+@allowed([ 'gratuito', 'padrao' ])
+param perfil string = 'padrao'
+
+var gratuito = perfil == 'gratuito'
+
 var sufixo = uniqueString(resourceGroup().id)
 var tags = {
   projeto: 'DoaFacil'
@@ -204,7 +210,7 @@ resource plano 'Microsoft.Web/serverfarms@2023-12-01' = {
   location: local
   tags: tags
   kind: 'linux'
-  sku: { name: 'B1', tier: 'Basic', capacity: 1 }
+  sku: gratuito ? { name: 'F1', tier: 'Free', capacity: 1 } : { name: 'B1', tier: 'Basic', capacity: 1 }
   properties: { reserved: true }
 }
 
@@ -221,11 +227,11 @@ resource apis 'Microsoft.Web/sites@2023-12-01' = [for (a, i) in ambientes: {
     siteConfig: {
       linuxFxVersion: 'NODE|20-lts'
       appCommandLine: 'npm run start:azure' // aplica as migrations do Prisma e sobe a API
-      alwaysOn: true
+      alwaysOn: !gratuito // o plano F1 não permite Always On (a API "dorme" após ~20 min sem uso)
       http20Enabled: true
       minTlsVersion: '1.2'
       ftpsState: 'Disabled'
-      healthCheckPath: '/api/health'
+      healthCheckPath: gratuito ? null : '/api/health'
       cors: {
         allowedOrigins: concat([ 'https://${swa.properties.defaultHostname}' ], origensExtras)
       }
@@ -289,7 +295,7 @@ resource blobAcesso 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for 
 // ---------------------------------------------------------------------------
 // Alertas (Azure Monitor)
 // ---------------------------------------------------------------------------
-resource grupoAcao 'Microsoft.Insights/actionGroups@2023-01-01' = {
+resource grupoAcao 'Microsoft.Insights/actionGroups@2023-01-01' = if (!gratuito) {
   name: 'ag-${projeto}'
   location: 'global'
   tags: tags
@@ -300,7 +306,7 @@ resource grupoAcao 'Microsoft.Insights/actionGroups@2023-01-01' = {
   }
 }
 
-resource alerta5xx 'Microsoft.Insights/metricAlerts@2018-03-01' = {
+resource alerta5xx 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!gratuito) {
   name: 'alerta-api-prod-erros-5xx'
   location: 'global'
   tags: tags
@@ -319,7 +325,7 @@ resource alerta5xx 'Microsoft.Insights/metricAlerts@2018-03-01' = {
   }
 }
 
-resource alertaSaude 'Microsoft.Insights/metricAlerts@2018-03-01' = {
+resource alertaSaude 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!gratuito) {
   name: 'alerta-api-prod-health-check'
   location: 'global'
   tags: tags
@@ -338,7 +344,7 @@ resource alertaSaude 'Microsoft.Insights/metricAlerts@2018-03-01' = {
   }
 }
 
-resource alertaCpuBanco 'Microsoft.Insights/metricAlerts@2018-03-01' = {
+resource alertaCpuBanco 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!gratuito) {
   name: 'alerta-postgres-cpu'
   location: 'global'
   tags: tags

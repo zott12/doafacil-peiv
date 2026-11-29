@@ -1,8 +1,9 @@
 # Entrega contínua: push em main -> staging -> smoke test -> aprovação manual -> produção.
 # Login na Azure por OIDC (federated credentials), sem senha guardada no GitHub.
 #
-# Secrets do repositório: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, SWA_TOKEN
-# Variables do repositório: API_STAGING_NAME, API_PROD_NAME, API_STAGING_URL, API_PROD_URL
+# Secrets do repositório: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+# Variables do repositório: API_STAGING_NAME, API_PROD_NAME, API_STAGING_URL, API_PROD_URL, SWA_NAME, RESOURCE_GROUP
+# O token de deploy do Static Web Apps é lido na hora pela própria identidade OIDC (não fica guardado no GitHub).
 # Environment "production" com "Required reviewers" = aprovação manual.
 name: CD
 
@@ -87,11 +88,17 @@ jobs:
             sleep 15
           done
           exit 1
+      - name: Obter token de deploy do Static Web Apps
+        id: token
+        run: |
+          TOKEN=$(az staticwebapp secrets list -n "${{ vars.SWA_NAME }}" -g "${{ vars.RESOURCE_GROUP }}" --query properties.apiKey -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "swa=$TOKEN" >> "$GITHUB_OUTPUT"
       - name: Publicar PWA no Static Web Apps
         id: swa
         uses: Azure/static-web-apps-deploy@v1
         with:
-          azure_static_web_apps_api_token: ${{ secrets.SWA_TOKEN }}
+          azure_static_web_apps_api_token: ${{ steps.token.outputs.swa }}
           action: upload
           app_location: web-dist
           skip_app_build: true
