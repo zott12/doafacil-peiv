@@ -22,6 +22,12 @@ Repositório da disciplina **Prática Extensionista IV** — Unoesc, campus São
 
 **No ar (Microsoft Azure):** site/PWA https://lemon-ground-08ab9550f.5.azurestaticapps.net · API https://doafacil-api-prod-nujchmnbdzwmw.azurewebsites.net/api/docs
 
+## Apresentação em vídeo
+
+https://github.com/user-attachments/assets/d461d949-ec56-4ec1-9c5a-fd921965647d
+
+Slides: [PPTX](doc/apresentacao/Apresentacao_PEIV_DoaFacil.pptx) · [PDF](doc/apresentacao/Apresentacao_PEIV_DoaFacil.pdf) · [baixar o vídeo](doc/apresentacao/Apresentacao_PEIV_DoaFacil.mp4)
+
 ![DoaFácil no celular: início, campanha, doação e modo offline](doc/prints/mobile-resumo.jpg)
 
 ## Funcionalidades
